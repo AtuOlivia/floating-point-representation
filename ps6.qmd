@@ -1,0 +1,772 @@
+---
+title: "Problem Set 6"
+author: "Tong An"
+format: 
+  pdf: default
+---
+
+# Problem 1: Double Precision Floating Point Representation
+
+## (a) Integer Representation in Double Precision Format
+
+For a double precision floating point number, we have the format $(-1)^s \times 1.d \times 2^{e-1023}$ where:
+- $s$ is the sign bit (0 for positive)
+- $d$ is a 52-bit mantissa (represented as $d_1d_2\ldots d_{52}$ in binary)
+- $e$ is the 11-bit exponent (0 to 2047)
+
+Let's demonstrate how small integers can be represented exactly:
+
+**For $n = 1$:**
+- $1 = 1.0 \times 2^0 = 1.00\ldots0 \times 2^{1023-1023}$
+- Exponent: $e = 1023$
+- Mantissa: $d = 0.00\ldots0$ (all 52 bits are 0)
+
+**For $n = 2$:**
+- $2 = 1.0 \times 2^1 = 1.00\ldots0 \times 2^{1024-1023}$
+- Exponent: $e = 1024$
+- Mantissa: $d = 0.00\ldots0$ (all 52 bits are 0)
+
+**For $n = 3$:**
+- $3 = 1.5 \times 2^1 = 1.10\ldots0 \times 2^{1024-1023}$
+- Exponent: $e = 1024$
+- Mantissa: $d = 1.00\ldots0$ (first bit is 1, rest are 0)
+
+**For $n = 4$:**
+- $4 = 1.0 \times 2^2 = 1.00\ldots0 \times 2^{1025-1023}$
+- Exponent: $e = 1025$
+- Mantissa: $d = 0.00\ldots0$ (all 52 bits are 0)
+
+**For $n = 2^{52} - 2$:**
+- $2^{52} - 2 = 1.11\ldots10 \times 2^{52} = 1.11\ldots10 \times 2^{1075-1023}$ (51 ones followed by one zero)
+- Exponent: $e = 1075$
+- Mantissa: $d = 1.11\ldots10$ (51 bits are 1, last bit is 0)
+
+**For $n = 2^{52} - 1$:**
+- $2^{52} - 1 = 1.11\ldots1 \times 2^{52} = 1.11\ldots1 \times 2^{1075-1023}$ (all 52 bits are 1)
+- Exponent: $e = 1075$
+- Mantissa: $d = 1.11\ldots1$ (all 52 bits are 1)
+
+**General Pattern:**
+
+For any integer $n$ where $1 \leq n < 2^{53}$, we can represent it exactly because:
+1. We can write $n$ in binary form
+2. We can normalize it as $1.d \times 2^k$ where $k$ is an integer
+3. The mantissa $d$ requires at most 52 bits (since $n < 2^{53}$, the binary representation has at most 53 bits, and the leading 1 is implicit, leaving at most 52 bits for $d$)
+
+For example, $2^{52} = 1.0 \times 2^{52} = 1.00\ldots0 \times 2^{1075-1023}$ with $e = 1075$ and $d = 0.00\ldots0$.
+
+```{python}
+import numpy as np
+
+# Helper function to display numbers with high precision (following Unit 8)
+def dg(x, form='.20f'):
+    """Display number with specified format"""
+    print(format(x, form))
+
+# Verify that integers can be represented exactly
+def verify_exact_representation(n):
+    """Verify that integer n can be represented exactly as a float"""
+    n_float = float(n)
+    return n_float == n and n_float == int(n_float)
+
+# Test some examples
+test_numbers = [1, 2, 3, 4, 2**52 - 1, 2**53 - 1]
+print("Testing exact representation of integers:")
+for n in test_numbers:
+    result = verify_exact_representation(n)
+    print(f"  {n}: {result}")
+
+# Show that 2^53 - 1 can be represented exactly
+print(f"\n2^53 - 1 = {2**53 - 1}")
+print(f"float(2^53 - 1) = ", end="")
+dg(float(2**53 - 1))
+print(f"Exact representation: {float(2**53 - 1) == 2**53 - 1}")
+```
+
+## (b) Spacing of Representable Integers
+
+### (i)
+
+The key insight is that **the absolute spacing (gap) between representable numbers increases with the magnitude of the number**, following the formula:
+
+$$\text{Absolute spacing} = x \times \epsilon = x \times 2^{-52}$$
+
+where $x$ is the magnitude and $\epsilon = 2^{-52}$ is the machine epsilon.
+
+**For numbers of magnitude $2^{53}$:**
+- Absolute spacing: $2^{53} \times 2^{-52} = 2^{53-52} = 2^1 = 2$
+
+**For $2^{53}$:**
+- $2^{53} = 1.0 \times 2^{53} = 1.00\ldots0 \times 2^{1076-1023}$
+- Exponent: $e = 1076$
+- Mantissa: $d = 0.00\ldots0$ (all 52 bits are 0)
+- This can be represented exactly.
+
+**For $2^{53} + 1$:**
+- $2^{53} + 1 = 1.00\ldots01 \times 2^{53}$ (in binary, this requires 53 bits in the mantissa)
+- However, we only have 52 bits for the mantissa $d$ (the leading 1 is implicit)
+- The least significant bit (the 53rd bit) cannot be stored exactly
+- Therefore, $2^{53} + 1$ cannot be represented exactly and will be rounded to the nearest representable number
+
+**For $2^{53} + 2$:**
+- $2^{53} + 2 = 1.00\ldots010 \times 2^{53}$ (in binary)
+- The least significant bit is 0, which fits within the 52-bit mantissa
+- This can be represented exactly as $1.00\ldots010 \times 2^{1076-1023}$ with appropriate mantissa bits
+
+Since the spacing is 2, the next representable integer after $2^{53}$ is $2^{53} + 2$, not $2^{53} + 1$. 
+
+**Conclusion:** At magnitude $2^{53}$, the computer can only represent **even integers** because the absolute gap is 2. This is why $2^{53} + 1$ fails (it rounds to $2^{53}$), while $2^{53} + 2$ can be represented exactly.
+
+### (ii)
+
+For numbers of magnitude $2^{54}$, the absolute spacing is:
+$$x\epsilon = 2^{54} \times 2^{-52} = 2^{54-52} = 2^2 = 4$$
+
+This means that at this magnitude, consecutive exactly representable integers are spaced 4 units apart.
+
+**For $2^{54}$:**
+- $2^{54} = 1.0 \times 2^{54} = 1.00\ldots0 \times 2^{1077-1023}$
+- Exponent: $e = 1077$
+- Mantissa: $d = 0.00\ldots0$ (all 52 bits are 0)
+- This can be represented exactly.
+
+**For $2^{54} + 1, 2^{54} + 2, 2^{54} + 3$:**
+These numbers require precision beyond the 52-bit mantissa at this magnitude, so they cannot be represented exactly.
+
+**For $2^{54} + 4$:**
+- $2^{54} + 4 = 1.00\ldots0100 \times 2^{54}$ (the least significant bits that fit within the mantissa)
+- This can be represented exactly
+
+Therefore, the spacing between exactly representable integers at magnitude $2^{54}$ is 4.
+
+### (iii)
+
+```{python}
+import numpy as np
+
+# Helper function to display numbers with high precision (following Unit 8)
+def dg(x, form='.20f'):
+    """Display number with specified format"""
+    print(format(x, form))
+
+# Test 2^53 - 1, 2^53, and 2^53 + 1 (following Unit 8 approach)
+print("Verification of spacing at magnitude 2^53:")
+print("2.0**53 = ", end="")
+dg(2.0**53)
+print("2.0**53 + 1 = ", end="")
+dg(2.0**53 + 1)
+print("2.0**53 + 2 = ", end="")
+dg(2.0**53 + 2)
+print()
+
+# Check exact representation
+print("Exact representation checks:")
+print(f"2^53 - 1 == int(2^53 - 1): {(2.0**53 - 1) == int(2.0**53 - 1)}")
+print(f"2^53     == int(2^53):     {(2.0**53) == int(2.0**53)}")
+print(f"2^53 + 1 == int(2^53 + 1): {(2.0**53 + 1) == int(2.0**53 + 1)}")
+print(f"2^53 + 2 == int(2^53 + 2): {(2.0**53 + 2) == int(2.0**53 + 2)}")
+print()
+
+# Check spacing
+print("Spacing verification:")
+print(f"2^53 + 1 == 2^53: {(2.0**53 + 1) == 2.0**53}")
+print(f"(2^53 + 2) - 2^53 = ", end="")
+dg((2.0**53 + 2) - 2.0**53)
+print()
+
+# Test 2^54 spacing
+print("Verification of spacing at magnitude 2^54:")
+print("2.0**54 = ", end="")
+dg(2.0**54)
+print("2.0**54 + 2 = ", end="")
+dg(2.0**54 + 2)
+print("2.0**54 + 4 = ", end="")
+dg(2.0**54 + 4)
+print()
+print("Exact representation checks:")
+print(f"2^54     == int(2^54):     {(2.0**54) == int(2.0**54)}")
+print(f"2^54 + 2 == int(2^54 + 2): {(2.0**54 + 2) == int(2.0**54 + 2)}")
+print(f"2^54 + 4 == int(2^54 + 4): {(2.0**54 + 4) == int(2.0**54 + 4)}")
+print()
+print("Spacing verification:")
+print(f"(2^54 + 2) - 2^54 = ", end="")
+dg((2.0**54 + 2) - 2.0**54)
+print(f"(2^54 + 4) - (2^54 + 2) = ", end="")
+dg((2.0**54 + 4) - (2.0**54 + 2))
+```
+
+## (c) Relative Error
+
+The relative error when representing a number $x$ is defined as the relative spacing, which is constant regardless of the magnitude of $x$.
+
+From Unit 8, we know that:
+- The next largest number after $x$ is $(1+\epsilon)x$
+- The relative spacing at $x$ is: $$\frac{(1+\epsilon)x - x}{x} = \epsilon$$
+
+where $\epsilon$ is the machine epsilon.
+
+For double precision floating point numbers:
+$$\epsilon = 2^{-52} \approx 2.22 \times 10^{-16}$$
+
+**For numbers of magnitude $2^{53}$:**
+- Absolute spacing: $2^{53} \times 2^{-52} = 2$
+- Relative spacing: $\frac{2}{2^{53}} = 2^{-52} = \epsilon$
+
+**For numbers of magnitude $2^{54}$:**
+- Absolute spacing: $2^{54} \times 2^{-52} = 4$
+- Relative spacing: $\frac{4}{2^{54}} = 2^{-52} = \epsilon$
+
+**For numbers of magnitude $x$ in general:**
+- Absolute spacing: $x \times 2^{-52} = x\epsilon$
+- Relative spacing: $\frac{x\epsilon}{x} = \epsilon$
+
+Therefore, **the relative error is constant and equal to machine epsilon $\epsilon = 2^{-52} \approx 2.22 \times 10^{-16}$**, regardless of the magnitude of the number being represented.
+
+This is a fundamental property of floating point representation: while the absolute error increases with the magnitude of the number, the relative error remains constant.
+
+```{python}
+import numpy as np
+
+# Helper function to display numbers with high precision (following Unit 8)
+def dg(x, form='.20f'):
+    """Display number with specified format"""
+    print(format(x, form))
+
+# Machine epsilon
+eps = np.finfo(np.float64).eps
+print(f"Machine epsilon (from numpy): {eps}")
+print(f"Machine epsilon (2^-52):      {2**-52}")
+print(f"Are they equal? {eps == 2**-52}")
+print()
+
+# Calculate relative error for different magnitudes
+magnitudes = [2**53, 2**54, 2**10, 1.0, 2**-10]
+
+print("Relative error verification:")
+for x in magnitudes:
+    # Absolute spacing
+    abs_spacing = x * eps
+    # Relative spacing
+    rel_spacing = abs_spacing / x
+    print(f"For magnitude x = {x:.2e}:")
+    print(f"  Absolute spacing = {abs_spacing:.2e}")
+    print(f"  Relative spacing = ", end="")
+    dg(rel_spacing, '.20e')
+    print(f"  Relative spacing == epsilon: {abs(rel_spacing - eps) < 1e-20}")
+    print()
+```
+
+# Problem 2: Numerical Derivative Estimation
+
+When estimating a derivative of a function on a computer, we use the finite difference approximation:
+
+$$f'(x) \approx \frac{f(x + \varepsilon) - f(x)}{\varepsilon}$$
+
+where $\varepsilon$ should be very small since the limit of the right-hand side as $\varepsilon \to 0$ is exactly the definition of $f'(x)$.
+
+## (a)
+
+The limitations of computer arithmetic affect our choice of $\varepsilon$:
+
+**1. Catastrophic cancellation:** As Unit 8 discusses, when $\varepsilon$ is very small, $f(x + \varepsilon)$ and $f(x)$ are nearly equal. Subtracting two nearly equal numbers causes catastrophic cancellation, where most significant digits cancel out, leaving mostly rounding error.
+
+**2. Loss of precision:** If $\varepsilon$ is smaller than the spacing between representable numbers near $x$ (approximately $|x| \times \epsilon_{mach}$), then $x + \varepsilon$ may round to $x$ itself, making $f(x + \varepsilon) = f(x)$ exactly.
+
+**3. Trade-off:** There's a trade-off between truncation error (decreases as $\varepsilon \to 0$) and rounding error (increases as $\varepsilon \to 0$ due to catastrophic cancellation). The optimal $\varepsilon$ typically balances these, often around $\sqrt{\epsilon_{mach}} \approx 10^{-8}$.
+
+As Unit 8 notes with catastrophic cancellation, the absolute error in representing $f(x)$ and $f(x + \varepsilon)$ is approximately $|f(x)| \times \epsilon_{mach}$. When we compute $f(x + \varepsilon) - f(x)$, many significant digits cancel, and the error in the result can be much larger relative to the true value of the small difference.
+
+## (b)
+
+Let's implement the finite difference approximation and explore how the error varies with $\varepsilon$ using $f(x) = x^2 e^x$ with derivative $f'(x) = e^x(2x + x^2)$.
+
+```{python}
+import numpy as np
+import matplotlib.pyplot as plt
+
+# Helper function from Unit 8
+def dg(x, form='.20f'):
+    """Display number with specified format"""
+    print(format(x, form))
+
+def finite_difference(f, x, eps):
+    """Compute finite difference approximation of f'(x)"""
+    return (f(x + eps) - f(x)) / eps
+
+# Function and its analytical derivative
+def f(x):
+    return x**2 * np.exp(x)
+
+def f_prime(x):
+    return np.exp(x) * (2*x + x**2)
+
+# Evaluate at x = 1.0
+x0 = 1.0
+true_deriv = f_prime(x0)
+print(f"Evaluating at x = {x0}")
+print(f"True derivative = ", end="")
+dg(true_deriv)
+print()
+
+# Explore different epsilon values
+epsilons = np.logspace(-16, -1, 100)
+errors = [abs(finite_difference(f, x0, eps) - true_deriv) for eps in epsilons]
+
+# Find optimal epsilon
+optimal_idx = np.argmin(errors)
+optimal_eps = epsilons[optimal_idx]
+print(f"Optimal epsilon: {optimal_eps:.2e}")
+print(f"Minimum error: {errors[optimal_idx]:.2e}")
+print()
+
+# Visualize
+plt.loglog(epsilons, errors, 'b-', linewidth=2)
+plt.axvline(optimal_eps, color='r', linestyle='--', 
+            label=f'Optimal ε = {optimal_eps:.2e}')
+plt.axvline(np.sqrt(np.finfo(np.float64).eps), color='g', linestyle='--',
+            label=f'√ε_mach = {np.sqrt(np.finfo(np.float64).eps):.2e}')
+plt.xlabel('ε')
+plt.ylabel('Absolute Error')
+plt.title(f'Error in Derivative Estimation at x = {x0}')
+plt.grid(True, alpha=0.3)
+plt.legend()
+plt.show()
+```
+
+For very small $\varepsilon$ (< 10^-12), catastrophic cancellation causes the error to increase rapidly. Around $\varepsilon \approx 10^{-8}$ (near $\sqrt{\epsilon_{mach}}$), we balance truncation and rounding errors. For larger $\varepsilon$, truncation error dominates.
+
+# Problem 3: Numerical Stability in Multiclass Logistic Regression
+
+In multiclass logistic regression, we have probabilities for each class:
+
+$$p_{j} = \text{Prob}(y = j) = \frac{\exp(x\beta_{j})}{\sum_{k=1}^{K}\exp(x\beta_{k})} = \frac{\exp(z_{j})}{\sum_{k=1}^{K}\exp(z_{k})}$$
+
+where $z_{k} = x\beta_{k}$.
+
+## (a)
+
+When $z$ values are very large in magnitude, we encounter the following numerical issues:
+
+**1. Large positive $z$ values (overflow):** If $z_k$ is very large and positive (e.g., $z_k > 700$), then $\exp(z_k)$ exceeds the floating-point range (around $10^{308}$) and causes overflow, resulting in `inf` or `NaN`. This makes the softmax computation impossible.
+
+**2. Large negative $z$ values (underflow):** If $z_k$ is very large and negative (e.g., $z_k < -700$), then $\exp(z_k)$ is extremely close to zero and may underflow to exactly zero, losing precision. When all $\exp(z_k)$ values underflow to zero, the denominator becomes zero, leading to division by zero or `NaN`.
+
+**3. Numerical instability:** Even when overflow/underflow doesn't occur, when computing $\sum_{k=1}^{K}\exp(z_{k})$, if one term dominates, smaller terms may be lost due to finite precision, similar to catastrophic cancellation.
+
+Let's demonstrate these issues with code:
+
+```{python}
+import numpy as np
+
+# Set numpy print options to show full precision
+np.set_printoptions(precision=8, suppress=False)
+
+# Example 1: Large positive z values (can still compute, but very large numbers)
+print("Example 1: Large positive z values")
+z1 = np.array([100, 95, 90])
+exp_z1 = np.exp(z1)
+print(f"z = {z1}")
+print(f"exp(z) = {exp_z1}")
+print(f"Sum = {np.sum(exp_z1)}")
+softmax1 = exp_z1 / np.sum(exp_z1)
+print(f"Softmax = {softmax1}")
+print()
+
+# Example 2: Very large positive z values (overflow)
+print("Example 2: Very large positive z values (overflow)")
+z_overflow = np.array([800, 795, 790])
+exp_z_overflow = np.exp(z_overflow)
+print(f"z = {z_overflow}")
+print(f"exp(z) = {exp_z_overflow}")
+print(f"Sum = {np.sum(exp_z_overflow)}")
+print(f"Is finite? {np.isfinite(np.sum(exp_z_overflow))}")
+if np.isfinite(np.sum(exp_z_overflow)):
+    print(f"Softmax = {exp_z_overflow / np.sum(exp_z_overflow)}")
+else:
+    print("Overflow! Cannot compute softmax.")
+print()
+
+# Example 3: Large negative z values (can still compute, but very small numbers)
+print("Example 3: Large negative z values")
+z2 = np.array([-100, -105, -110])
+exp_z2 = np.exp(z2)
+print(f"z = {z2}")
+print(f"exp(z) = {exp_z2}")
+softmax2 = exp_z2 / np.sum(exp_z2)
+print(f"Softmax = {softmax2}")
+print()
+
+# Example 4: Very large negative z values (underflow)
+print("Example 4: Very large negative z values (underflow)")
+z_underflow = np.array([-800, -805, -810])
+exp_z_underflow = np.exp(z_underflow)
+print(f"z = {z_underflow}")
+print(f"exp(z) = {exp_z_underflow}")
+print(f"Sum = {np.sum(exp_z_underflow)}")
+if np.sum(exp_z_underflow) > 0:
+    print(f"Softmax = {exp_z_underflow / np.sum(exp_z_underflow)}")
+else:
+    print("Underflow! All exp(z) values are zero, cannot compute softmax.")
+print()
+
+# Key observation: same relative differences lead to same softmax
+print("Key observation:")
+print(f"  z1 relative differences: {z1 - z1[0]}")
+print(f"  z2 relative differences: {z2 - z2[0]}")
+print(f"  Softmax results are identical: {np.allclose(softmax1, softmax2)}")
+print(f"  This shows softmax depends only on relative differences, not absolute values!")
+```
+
+## (b)
+
+Following Unit 8's hint to multiply by $\frac{c}{c}$ for a carefully chosen $c$, we can rewrite:
+
+$$p_{j} = \frac{\exp(z_{j})}{\sum_{k=1}^{K}\exp(z_{k})} = \frac{c \cdot \exp(z_{j})}{c \cdot \sum_{k=1}^{K}\exp(z_{k})}$$
+
+The optimal choice is $c = \exp(-\max_{k} z_{k})$, so we subtract the maximum from all $z$ values:
+
+$$p_{j} = \frac{\exp(z_{j} - \max_{k} z_{k})}{\sum_{k=1}^{K}\exp(z_{k} - \max_{k} z_{k})}$$
+
+This prevents overflow (since at least one exponent is zero) and maintains numerical stability.
+
+```{python}
+def softmax_naive(z):
+    """Naive implementation (may overflow/underflow)"""
+    exp_z = np.exp(z)
+    return exp_z / np.sum(exp_z)
+
+def softmax_stable(z):
+    """Stable implementation: subtract max from all z values"""
+    z_max = np.max(z)
+    exp_z_shifted = np.exp(z - z_max)
+    return exp_z_shifted / np.sum(exp_z_shifted)
+
+# Test with large values
+z1 = np.array([100, 95, 90])
+print("Large positive z:")
+print(f"  Naive:   {softmax_naive(z1) if np.isfinite(np.sum(np.exp(z1))) else 'Overflow!'}")
+print(f"  Stable:  {softmax_stable(z1)}")
+print()
+
+z2 = np.array([-100, -105, -110])
+print("Large negative z:")
+print(f"  Naive:   {softmax_naive(z2)}")
+print(f"  Stable:  {softmax_stable(z2)}")
+print()
+
+# Verify same result for moderate values
+z3 = np.array([1.0, 2.0, 3.0])
+print("Moderate z (should be equal):")
+print(f"  Naive:   {softmax_naive(z3)}")
+print(f"  Stable:  {softmax_stable(z3)}")
+print(f"  Equal:   {np.allclose(softmax_naive(z3), softmax_stable(z3))}")
+```
+
+# Problem 4: Importance Sampling with Pareto and Exponential Distributions
+
+## (a)
+
+The Pareto distribution has PDF $p(x) = \frac{\beta \alpha^\beta}{x^{\beta+1}}$ for $x > \alpha$, which decays as $p(x) \propto x^{-(\beta+1)}$ for large $x$ (power-law decay). An exponential distribution decays as $f(x) \propto e^{-\lambda x}$ (exponential decay).
+
+**Power-law decay is much slower than exponential decay**, so the **Pareto distribution has heavier tails** than the exponential distribution.
+
+## (b)
+
+Let $f$ be a shifted exponential: $f(x) = e^{-(x-2)}$ for $x \geq 2$, and $g$ be Pareto with $\alpha = 2$ and $\beta = 3$.
+
+For the shifted exponential:
+- $E_f[X] = 2 + 1 = 3$
+- $E_f[X^2] = 4 + 4 + 2 = 10$
+
+Using importance sampling with the formula from Unit 9: $\hat{\phi} = \frac{1}{m}\sum_{i}h(x_i)\frac{f(x_i)}{g(x_i)}$ where $x_i \sim g$.
+
+```{python}
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.stats import pareto, expon
+
+np.random.seed(42)
+m = 10000
+alpha = 2
+beta = 3
+
+# Densities
+def f_density(x):
+    """Shifted exponential: f(x) = exp(-(x-2)) for x >= 2"""
+    return np.where(x >= 2, np.exp(-(x - 2)), 0)
+
+def g_density(x):
+    """Pareto: g(x) = beta * alpha^beta / x^(beta+1)"""
+    return np.where(x > alpha, beta * (alpha**beta) / (x**(beta + 1)), 0)
+
+# Sample from g (Pareto)
+x_samples = pareto.rvs(b=beta, scale=alpha, size=m)
+
+# Compute weights w_i = f(x_i)/g(x_i)
+weights = f_density(x_samples) / g_density(x_samples)
+
+# Estimate E[X] and E[X^2] using importance sampling formula
+E_X_hat = np.mean(x_samples * weights)
+E_X2_hat = np.mean((x_samples**2) * weights)
+
+# True values
+E_X_true = 3.0
+E_X2_true = 10.0
+
+print("Importance Sampling (f = exponential, g = Pareto):")
+print(f"E[X]:   estimate = {E_X_hat:.4f}, "
+      f"true = {E_X_true:.4f}, "
+      f"error = {abs(E_X_hat - E_X_true):.4f}")
+print(f"E[X^2]: estimate = {E_X2_hat:.4f}, "
+      f"true = {E_X2_true:.4f}, "
+      f"error = {abs(E_X2_hat - E_X2_true):.4f}")
+print()
+
+# Compute h(x)*f(x)/g(x) for variance analysis
+h1_vals = x_samples * weights  # h(x) = x
+h2_vals = (x_samples**2) * weights  # h(x) = x^2
+
+print("Variance (Var(h(X)*f(X)/g(X))):")
+print(f"  For E[X]:   {np.var(h1_vals):.4f}")
+print(f"  For E[X^2]: {np.var(h2_vals):.4f}")
+print(f"  Var(weights): {np.var(weights):.4f}")
+print(f"  Max weight: {np.max(weights):.4f}")
+print()
+
+# Histograms
+fig, axes = plt.subplots(2, 2, figsize=(12, 10))
+
+axes[0, 0].hist(h1_vals, bins=50, alpha=0.7, edgecolor='black')
+axes[0, 0].axvline(E_X_true, color='r', linestyle='--',
+                    label=f'True = {E_X_true}')
+axes[0, 0].set_xlabel('$h(x) \\cdot f(x)/g(x)$ '
+                       'for $h(x) = x$')
+axes[0, 0].set_ylabel('Frequency')
+axes[0, 0].set_title('For estimating $E[X]$')
+axes[0, 0].legend()
+axes[0, 0].grid(True, alpha=0.3)
+
+axes[0, 1].hist(h2_vals, bins=50, alpha=0.7, edgecolor='black')
+axes[0, 1].axvline(E_X2_true, color='r', linestyle='--',
+                    label=f'True = {E_X2_true}')
+axes[0, 1].set_xlabel('$h(x) \\cdot f(x)/g(x)$ '
+                       'for $h(x) = x^2$')
+axes[0, 1].set_ylabel('Frequency')
+axes[0, 1].set_title('For estimating $E[X^2]$')
+axes[0, 1].legend()
+axes[0, 1].grid(True, alpha=0.3)
+
+axes[1, 0].hist(weights, bins=50, alpha=0.7, edgecolor='black')
+axes[1, 0].set_xlabel('Weight $f(x)/g(x)$')
+axes[1, 0].set_ylabel('Frequency')
+axes[1, 0].set_title('Importance Weights')
+axes[1, 0].grid(True, alpha=0.3)
+
+axes[1, 1].hist(np.log(weights + 1e-10), bins=50, alpha=0.7, edgecolor='black')
+axes[1, 1].set_xlabel('$\\log(w(x))$')
+axes[1, 1].set_ylabel('Frequency')
+axes[1, 1].set_title('Log of Weights')
+axes[1, 1].grid(True, alpha=0.3)
+
+plt.tight_layout()
+plt.show()
+```
+
+Since the Pareto distribution has heavier tails than the exponential, sampling from Pareto (g) to estimate expectations with respect to the exponential (f) should work reasonably well. The weights $f(x)/g(x)$ should be well-behaved, and the variance should be manageable.
+
+## (c)
+
+Now $f$ is Pareto with $\alpha = 2$ and $\beta = 3$, and $g$ is the shifted exponential.
+
+For Pareto:
+- $E_f[X] = \frac{\beta \alpha}{\beta-1} = 3$
+- $E_f[X^2] = \text{Var}(X) + (E[X])^2 = 3 + 3^2 = 12$
+
+This is problematic because we're sampling from a distribution (exponential) with **lighter tails** than $f$ (Pareto). As Unit 9 notes: "things can be badly behaved if we sample from a density with lighter tails than the density of interest."
+
+```{python}
+# Now f is Pareto, g is shifted exponential
+# Sample from g (exponential)
+x_samples_rev = expon.rvs(scale=1.0, size=m) + 2
+
+# Compute weights w_i = f(x_i)/g(x_i) where f is Pareto, g is exponential
+weights_rev = g_density(x_samples_rev) / f_density(x_samples_rev)
+
+# Estimate using importance sampling formula
+E_X_hat_rev = np.mean(x_samples_rev * weights_rev)
+E_X2_hat_rev = np.mean((x_samples_rev**2) * weights_rev)
+
+# True values for Pareto
+E_X_true_pareto = 3.0
+E_X2_true_pareto = 12.0
+
+print("Importance Sampling (f = Pareto, g = exponential):")
+print(f"E[X]:   estimate = {E_X_hat_rev:.4f}, "
+      f"true = {E_X_true_pareto:.4f}, "
+      f"error = {abs(E_X_hat_rev - E_X_true_pareto):.4f}")
+print(f"E[X^2]: estimate = {E_X2_hat_rev:.4f}, "
+      f"true = {E_X2_true_pareto:.4f}, "
+      f"error = {abs(E_X2_hat_rev - E_X2_true_pareto):.4f}")
+print()
+
+# Compute h(x)*f(x)/g(x) for variance analysis
+h1_vals_rev = x_samples_rev * weights_rev
+h2_vals_rev = (x_samples_rev**2) * weights_rev
+
+print("Variance (Var(h(X)*f(X)/g(X))):")
+print(f"  For E[X]:   {np.var(h1_vals_rev):.4f}")
+print(f"  For E[X^2]: {np.var(h2_vals_rev):.4f}")
+print(f"  Var(weights): {np.var(weights_rev):.4f}")
+print(f"  Max weight: {np.max(weights_rev):.2e}")
+print()
+
+# Histograms
+fig, axes = plt.subplots(2, 2, figsize=(12, 10))
+
+axes[0, 0].hist(h1_vals_rev, bins=50, alpha=0.7, edgecolor='black')
+axes[0, 0].axvline(E_X_true_pareto, color='r', linestyle='--',
+                    label=f'True = {E_X_true_pareto}')
+axes[0, 0].set_xlabel('$h(x) \\cdot f(x)/g(x)$ '
+                       'for $h(x) = x$')
+axes[0, 0].set_ylabel('Frequency')
+axes[0, 0].set_title('For estimating $E[X]$')
+axes[0, 0].legend()
+axes[0, 0].grid(True, alpha=0.3)
+
+axes[0, 1].hist(h2_vals_rev, bins=50, alpha=0.7, edgecolor='black')
+axes[0, 1].axvline(E_X2_true_pareto, color='r', linestyle='--',
+                    label=f'True = {E_X2_true_pareto}')
+axes[0, 1].set_xlabel('$h(x) \\cdot f(x)/g(x)$ '
+                       'for $h(x) = x^2$')
+axes[0, 1].set_ylabel('Frequency')
+axes[0, 1].set_title('For estimating $E[X^2]$')
+axes[0, 1].legend()
+axes[0, 1].grid(True, alpha=0.3)
+
+axes[1, 0].hist(weights_rev, bins=50, alpha=0.7, edgecolor='black')
+axes[1, 0].set_xlabel('Weight $f(x)/g(x)$')
+axes[1, 0].set_ylabel('Frequency')
+axes[1, 0].set_title('Importance Weights')
+axes[1, 0].grid(True, alpha=0.3)
+
+axes[1, 1].hist(np.log(weights_rev + 1e-10), bins=50, alpha=0.7, edgecolor='black')
+axes[1, 1].set_xlabel('$\\log(w(x))$')
+axes[1, 1].set_ylabel('Frequency')
+axes[1, 1].set_title('Log of Weights')
+axes[1, 1].grid(True, alpha=0.3)
+
+plt.tight_layout()
+plt.show()
+
+# Comparison
+print("Comparison:")
+print(f"  f=exponential, g=Pareto:    "
+      f"Var for E[X] = {np.var(h1_vals):.4f}, "
+      f"Var for E[X^2] = {np.var(h2_vals):.4f}")
+print(f"  f=Pareto, g=exponential:    "
+      f"Var for E[X] = {np.var(h1_vals_rev):.4f}, "
+      f"Var for E[X^2] = {np.var(h2_vals_rev):.4f}")
+```
+
+When sampling from exponential (lighter tails) to estimate expectations with respect to Pareto (heavier tails), we see:
+
+1. **Extreme weights**: Some weights $f(x)/g(x)$ are very large because exponential assigns low probability to large values.
+2. **High variance**: $\text{Var}(\hat{\phi}) \propto \text{Var}(h(X)f(X)/g(X))$ is much larger.
+3. **Influential points**: A few extreme weights dominate the estimate.
+
+This confirms Unit 9's principle: "in general we want $g$ to have heavier tails" than $f$ for importance sampling to work well.
+
+# Problem 5: Denormalized Numbers and Minimum Positive Values
+
+## (a)
+
+The smallest positive number (including denormalized) is $1 \times 2^{-1074}$.
+
+```{python}
+import numpy as np
+
+# Helper function from Unit 8
+def dg(x, form='.20f'):
+    """Display number with specified format"""
+    print(format(x, form))
+
+# Get smallest positive number (denormalized)
+smallest_positive = 2.0**(-1074)
+print("Smallest positive number (base 10):")
+dg(smallest_positive, '.17e')
+print(f"Or: {smallest_positive:.17e}")
+
+# Note: np.finfo(np.float64).tiny returns the smallest normalized number
+print(f"\nnp.finfo(np.float64).tiny (normalized): {np.finfo(np.float64).tiny:.17e}")
+```
+
+The smallest positive number in base 10 is approximately **$4.94 \times 10^{-324}$**.
+
+## (b)
+
+In Unit 8, we discussed normalized floating-point numbers where the mantissa has an implicit leading 1. The smallest normalized positive number is $1 \times 2^{-1022}$.
+
+However, computers can represent smaller positive numbers using **denormalized (subnormal) numbers**.
+
+**1. $1 \times 2^{-1022}$ (smallest normalized positive number):**
+
+Following Unit 8's representation $(-1)^S \times 1.d \times 2^{e-1023}$:
+- Sign bit: 0 (positive)
+- Exponent: $e = 1$ (biased, so actual exponent $E = 1 - 1023 = -1022$)
+- Mantissa: $d = 0.00\ldots0$ (all 52 bits are 0, implicit leading 1 gives $1.0$)
+
+Bit representation: `0 00000000001 0000000000000000000000000000000000000000000000000000`
+
+```{python}
+# Verify smallest normalized number
+smallest_normalized = 2.0**(-1022)
+print(f"Smallest normalized positive: {smallest_normalized:.17e}")
+print(f"Bit representation shows exponent = 1 (biased)")
+```
+
+**2. $1 \times 2^{-1023}$ (largest denormalized number):**
+
+If $1 \times 2^{-1023}$ were normalized, it would require exponent $-1023$, but the minimum normalized exponent is $-1022$. Instead, it's represented as a **denormalized number**:
+
+- Exponent bits: all 0 (biased exponent = 0, actual exponent $E = 1 - 1023 = -1022$)
+- Mantissa: implicit leading 0 (not 1), so $0.1_2 \times 2^{-1022} = 0.5 \times 2^{-1022} = 2^{-1023}$
+
+Bit representation: `0 00000000000 1000000000000000000000000000000000000000000000000000`
+
+```{python}
+# Verify 2^(-1023)
+val_2_1023 = 2.0**(-1023)
+print(f"2^(-1023): {val_2_1023:.17e}")
+print("This is a denormalized number with exponent bits all 0")
+```
+
+**3. Numbers smaller than $2^{-1023}$ and the minimum positive number:**
+
+Denormalized numbers have fixed spacing: $2^{-52} \times 2^{-1022} = 2^{-1074}$.
+
+All denormalized numbers are of the form $k \times 2^{-1074}$ where $k$ is an integer.
+
+The smallest positive number is $1 \times 2^{-1074}$:
+- Bit representation: `0 00000000000 0000000000000000000000000000000000000000000000000001`
+
+```{python}
+# Verify smallest positive number
+min_positive = 2.0**(-1074)
+print(f"2^(-1074) (minimum positive): {min_positive:.17e}")
+print(f"np.finfo(np.float64).tiny: {np.finfo(np.float64).tiny:.17e}")
+print(f"Are they equal? {abs(min_positive - np.finfo(np.float64).tiny) < 1e-340}")
+
+# Show progression of denormalized numbers
+print("\nProgression of denormalized numbers:")
+for k in [1, 2, 3]:
+    val = k * 2.0**(-1074)
+    print(f"  {k} × 2^(-1074) = {val:.17e}")
+
+# Show transition point
+print(f"\nTransition point (largest denormalized):")
+print(f"  2^(-1023) = {val_2_1023:.17e}")
+print(f"  Next representable number: {2.0**(-1022):.17e} (normalized)")
+```
+
+Denormalized numbers extend the representable range by using exponent bits all 0 and allowing the mantissa to have an implicit leading 0 instead of 1. This allows representation of numbers very close to zero, avoiding immediate underflow to 0 at the smallest normalized number.
+
